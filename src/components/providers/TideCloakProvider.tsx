@@ -7,16 +7,15 @@ import adapterConfig from "../../../public/adapter.json";
  * Wraps the app in TideCloak auth. Reads the client adapter export from
  * public/adapter.json.
  *
- * DPoP (RFC 9449): set NEXT_PUBLIC_DPOP=true to make the client request
- * DPoP-bound tokens and attach a proof to every API call (via secureFetch).
- * Requires the TideCloak client to have `dpop.bound.access.tokens=true`. Pair
- * with DPOP_REQUIRED=true on the server to reject plain bearer. Off by default
- * so the app works before that's configured.
+ * DPoP (RFC 9449) is ON by default: the client requests DPoP-bound tokens and
+ * attaches a proof to every API call (via secureFetch). This REQUIRES the
+ * TideCloak client to have `dpop.bound.access.tokens=true`
+ * (run `npm run enable:dpop`). Set NEXT_PUBLIC_DPOP=false to disable.
  */
 const useDPoP =
-  process.env.NEXT_PUBLIC_DPOP === "true"
-    ? { useDPoP: { mode: "strict", alg: "ES256" } }
-    : {};
+  process.env.NEXT_PUBLIC_DPOP === "false"
+    ? {}
+    : { useDPoP: { mode: "strict", alg: "ES256" } };
 
 export function TideCloakProvider({ children }: { children: React.ReactNode }) {
   return <TC config={{ ...adapterConfig, ...useDPoP } as never}>{children}</TC>;

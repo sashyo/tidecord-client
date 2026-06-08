@@ -23,11 +23,10 @@ import adapter from "../../public/adapter.json";
  * that it's bound to the token (`ath`), and that the token is bound to the proof
  * key (`cnf.jkt`). Sender-constrained: a stolen token alone is useless.
  *
- * Rollout: set DPOP_REQUIRED=true to REJECT plain bearer on protected routes.
- * While false (default), bearer is still accepted so the app keeps working until
- * the TideCloak client has `dpop.bound.access.tokens=true` and the client is
- * confirmed sending proofs. The SSE stream always allows bearer (EventSource
- * can't send headers).
+ * DPoP is REQUIRED by default: protected routes reject plain bearer. This needs
+ * the TideCloak client to issue DPoP-bound tokens (`npm run enable:dpop`). Set
+ * DPOP_REQUIRED=false to fall back to bearer. The SSE stream always allows
+ * bearer (EventSource can't send headers).
  */
 
 type Adapter = {
@@ -52,7 +51,7 @@ const ISSUER =
     ? `${cfg["auth-server-url"].replace(/\/$/, "")}/realms/${cfg.realm}`
     : undefined;
 
-const DPOP_REQUIRED = process.env.DPOP_REQUIRED === "true";
+const DPOP_REQUIRED = process.env.DPOP_REQUIRED !== "false";
 
 export interface DokenClaims extends JWTPayload {
   azp?: string;
