@@ -15,8 +15,10 @@ type Ctx = { params: Promise<{ channelId: string }> };
  */
 export async function GET(req: Request, { params }: Ctx) {
   const { channelId } = await params;
-  const token = new URL(req.url).searchParams.get("token");
-  const claims = await verifyDoken(token ? `Bearer ${token}` : null);
+  // EventSource can't send headers, so the SSE stream authenticates with a
+  // ?token= query param (read by verifyDoken) and allows bearer. It's read-only
+  // ciphertext relay; mutating routes require DPoP.
+  const claims = await verifyDoken(req, { allowBearer: true });
   if (!claims?.sub) return new Response("unauthorized", { status: 401 });
 
   const encoder = new TextEncoder();

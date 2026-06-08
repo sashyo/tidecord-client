@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api";
 
 /**
  * ChannelView — one secure channel, with EXPLICIT access control.
@@ -66,8 +67,8 @@ export function ChannelView({ channelId }: { channelId: string }) {
   const loadRequests = useCallback(async () => {
     if (!token) return;
     const [rRes, mRes] = await Promise.all([
-      fetch(`/api/channels/${channelId}/requests`, { headers: authHeader }),
-      fetch(`/api/channels/${channelId}/members`, { headers: authHeader }),
+      apiFetch(`/api/channels/${channelId}/requests`, { headers: authHeader }),
+      apiFetch(`/api/channels/${channelId}/members`, { headers: authHeader }),
     ]);
     if (rRes.ok) setRequests((await rRes.json()).requests ?? []);
     if (mRes.ok) setMembers((await mRes.json()).members ?? []);
@@ -105,7 +106,7 @@ export function ChannelView({ channelId }: { channelId: string }) {
   const requestAccess = async () => {
     setBusy("request");
     try {
-      const res = await fetch(`/api/channels/${channelId}/requests`, {
+      const res = await apiFetch(`/api/channels/${channelId}/requests`, {
         method: "POST",
         headers: authHeader,
       });
@@ -132,7 +133,7 @@ export function ChannelView({ channelId }: { channelId: string }) {
     if (!ck.epochKey) return;
     setBusy("rotate");
     try {
-      const res = await fetch(`/api/channels/${channelId}/members`, { headers: authHeader });
+      const res = await apiFetch(`/api/channels/${channelId}/members`, { headers: authHeader });
       const members: PendingRequest[] = res.ok ? (await res.json()).members : [];
       await ck.rotate(members.map((m) => m.tideSub));
     } catch (e) {

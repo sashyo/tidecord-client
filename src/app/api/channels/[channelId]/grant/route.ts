@@ -16,7 +16,7 @@ type Ctx = { params: Promise<{ channelId: string }> };
  *   body: { tideSub, ephemeralPub, iv, wrappedKey }
  */
 export async function POST(req: Request, { params }: Ctx) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { channelId } = await params;
 

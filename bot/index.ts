@@ -50,14 +50,18 @@ client.once(Events.ClientReady, (c) => {
 });
 
 client.on(Events.MessageCreate, async (msg) => {
-  if (!CIPHERTEXT_RE.test(msg.content)) return; // ignore ordinary chatter
+  // Only relay webhook posts (our Tidecord webhook). A message a user typed or
+  // pasted directly has no webhookId → ignored here; the relay endpoint also
+  // checks the id matches the channel's Tidecord webhook.
+  if (!msg.webhookId) return;
+  if (!CIPHERTEXT_RE.test(msg.content)) return;
 
-  // Includes our own webhook posts — that's how OTHER members get them live.
   const payload = {
     channelId: msg.channelId,
+    webhookId: msg.webhookId,
     message: {
       id: msg.id,
-      author: msg.author?.username ?? "unknown",
+      author: msg.author?.username ?? "Tidecord",
       content: msg.content,
       timestamp: msg.createdAt.toISOString(),
       avatar: msg.author?.displayAvatarURL?.() ?? null,

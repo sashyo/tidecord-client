@@ -16,7 +16,7 @@ type Ctx = { params: Promise<{ channelId: string }> };
  * to join via POST /requests.
  */
 export async function GET(req: Request, { params }: Ctx) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { channelId } = await params;
 

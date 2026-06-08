@@ -9,7 +9,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: tidecord
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: tidecord
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgres://tidecord:${POSTGRES_PASSWORD:-changeme}@postgres:5432/tidecord
+      DATABASE_URL: postgres://tidecord:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tidecord
     ports:
       - "3000:3000"
     depends_on:
@@ -47,7 +47,7 @@ services:
     environment:
       # Reach the web service over the compose network.
       APP_INTERNAL_URL: http://web:3000
-      DATABASE_URL: postgres://tidecord:${POSTGRES_PASSWORD:-changeme}@postgres:5432/tidecord
+      DATABASE_URL: postgres://tidecord:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tidecord
     depends_on:
       - web
 

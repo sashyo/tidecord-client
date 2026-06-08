@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api";
 
 /**
  * useMessages — load + live-stream + decrypt a channel's messages, and send.
@@ -124,7 +125,7 @@ export function useMessages(
     setError(null);
     (async () => {
       try {
-        const res = await fetch(`/api/channels/${channelId}/messages?limit=50`, {
+        const res = await apiFetch(`/api/channels/${channelId}/messages?limit=50`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error(`messages GET ${res.status}`);
@@ -173,7 +174,7 @@ export function useMessages(
         jwtClaim(token, "name") ||
         "anon";
       const ct = await encryptMessage(epochKey, JSON.stringify({ a: me, t: text }));
-      const res = await fetch(`/api/channels/${channelId}/messages`, {
+      const res = await apiFetch(`/api/channels/${channelId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ciphertext: `${version}|${ct}` }),

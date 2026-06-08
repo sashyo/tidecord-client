@@ -16,6 +16,7 @@
     "bot": "tsx bot/index.ts",
     "setup:tidecloak": "tsx scripts/setup-tidecloak.ts",
     "adapter": "tsx scripts/setup-tidecloak.ts -- --export-only",
+    "enable:dpop": "tsx scripts/setup-tidecloak.ts -- --enable-dpop",
     "postinstall": "prisma generate"
   },
   "dependencies": {

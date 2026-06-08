@@ -380,6 +380,21 @@ class TideCloakAdmin {
     if (put !== 204 && put !== 200) throw new Error(`PUT client → ${put}`);
     ok(`Origins added to '${clientId}': ${origins.join(", ")}`);
   }
+  /** Turn on DPoP-bound access tokens for the client (so issued tokens carry
+   *  cnf.jkt and the server can sender-constrain them). */
+  async enableDpop(realm: string, clientId: string) {
+    const uuid = await this.getClientUUID(realm, clientId);
+    if (!uuid) throw new Error(`Client '${clientId}' not found`);
+    await this.refreshToken();
+    const { status, data } = await this.json("GET", `/admin/realms/${realm}/clients/${uuid}`);
+    if (status !== 200) throw new Error(`GET client → ${status}`);
+    const client = data as { attributes?: Record<string, string> };
+    client.attributes = { ...(client.attributes ?? {}), "dpop.bound.access.tokens": "true" };
+    await this.refreshToken();
+    const { status: put } = await this.json("PUT", `/admin/realms/${realm}/clients/${uuid}`, client);
+    if (put !== 204 && put !== 200) throw new Error(`PUT client → ${put}`);
+    ok("DPoP enabled on client (dpop.bound.access.tokens=true)");
+  }
   async generateInviteLink(realm: string, userId: string) {
     await this.refreshToken();
     const res = await fetch(
@@ -463,6 +478,20 @@ async function main() {
   } catch (e) {
     fail((e as Error).message);
     process.exit(1);
+  }
+
+  // ── Enable DPoP mode ───────────────────────────────────────────────────────
+  if (flags["enable-dpop"] === true) {
+    step(3, `Enabling DPoP on '${clientId}'`);
+    try {
+      await admin.enableDpop(realm, clientId);
+      await admin.approveAndCommit(realm, "clients"); // IGA: sign the client change
+    } catch (e) {
+      fail((e as Error).message);
+      process.exit(1);
+    }
+    done(realm);
+    return;
   }
 
   // ── Add origin mode ────────────────────────────────────────────────────────

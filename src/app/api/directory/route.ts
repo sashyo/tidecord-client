@@ -15,7 +15,7 @@ export const runtime = "nodejs";
  * be added to a secure channel until they do.
  */
 export async function GET(req: Request) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const subsParam = new URL(req.url).searchParams.get("subs") ?? "";
