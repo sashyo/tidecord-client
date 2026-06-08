@@ -1,0 +1,42 @@
+{
+  "name": "tidecord-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ToS-compliant E2EE Discord app (Bot + Activity) rooted in TideCloak",
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "lint": "next lint",
+    "type-check": "tsc --noEmit",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "db:studio": "prisma studio",
+    "init": "tsx scripts/init.ts",
+    "bot": "tsx bot/index.ts",
+    "setup:tidecloak": "tsx scripts/setup-tidecloak.ts",
+    "adapter": "tsx scripts/setup-tidecloak.ts -- --export-only",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@discord/embedded-app-sdk": "^1.9.0",
+    "@prisma/client": "^6.2.1",
+    "@tidecloak/js": "0.13.27",
+    "@tidecloak/nextjs": "0.13.27",
+    "@tideorg/js": "0.13.27",
+    "discord.js": "^14.16.3",
+    "heimdall-tide": "0.13.27",
+    "jose": "^5.9.6",
+    "next": "16.2.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.0",
+    "prisma": "^6.2.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

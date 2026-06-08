@@ -1,0 +1,84 @@
+// Tidecord control-plane — the ONLY database we run.
+//
+// Discord owns servers, channels, members, roles, reactions, pins, invites,
+// attachments, and the messages themselves (as ciphertext). We store only:
+//   1. the identity link + pubkey directory + self-encrypted private key
+//   2. per-(channel, member, version) wraps of the channel epoch key
+//   3. the current epoch version per channel
+//
+// Nothing here is plaintext or a usable key: public keys + ciphertext only.
+//
+// SQLite for local dev; swap `provider` to "postgresql" for production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity ─────────────────────────────────────────────────────────────────
+// Keyed by the TideCloak subject (the auth identity). `discordId` is linked once
+// the user completes Discord OAuth. `publicKey` is the pubkey directory entry;
+// `encryptedPrivKey` is the TideCloak-self-encrypted PKCS8 (ciphertext only).
+model Identity {
+  tideSub          String   @id
+  discordId        String?  @unique
+  username         String?
+  publicKey        String? // SPKI-DER base64
+  encryptedPrivKey String? // TideCloak self-encrypt ciphertext (base64)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  wraps EpochWrap[]
+
+  @@map("identity")
+}
+
+// ─── Epoch wraps ──────────────────────────────────────────────────────────────
+// One ECDH-ES wrap of a channel's AES-GCM epoch key, per recipient per version.
+// (= zerolayer's ServerKey, re-keyed per channel.) Only the recipient's private
+// key can unwrap. Rotation on member-leave bumps the version.
+model EpochWrap {
+  channelId    String // Discord channel id
+  tideSub      String // recipient identity
+  version      Int
+  ephemeralPub String // base64 SPKI of the ephemeral ECDH public key
+  iv           String // base64 12-byte AES-GCM IV
+  wrappedKey   String // base64 AES-GCM ciphertext of the raw 32-byte epoch key
+  createdAt    DateTime @default(now())
+
+  identity Identity @relation(fields: [tideSub], references: [tideSub], onDelete: Cascade)
+
+  @@id([channelId, tideSub, version])
+  @@index([channelId, version])
+  @@map("epoch_wrap")
+}
+
+// ─── Channel membership (enrollment) ──────────────────────────────────────────
+// Who has joined a secure channel. The epoch key is wrapped for exactly this
+// set. Discord owns "who can see the channel"; this owns "who can decrypt it".
+// A member enrolls once onboarded; an existing member then wraps the current
+// epoch for them (the reconcile step) since only members hold the epoch.
+model ChannelMember {
+  channelId String
+  tideSub   String
+  joinedAt  DateTime @default(now())
+
+  @@id([channelId, tideSub])
+  @@index([channelId])
+  @@map("channel_member")
+}
+
+// ─── Channel meta ─────────────────────────────────────────────────────────────
+// Current epoch version per secure channel. Bumped on member-leave; old messages
+// keep their own version so history stays decryptable.
+model ChannelMeta {
+  channelId      String   @id
+  currentVersion Int      @default(1)
+  updatedAt      DateTime @updatedAt
+
+  @@map("channel_meta")
+}

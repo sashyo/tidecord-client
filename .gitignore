@@ -1,0 +1,27 @@
+# deps
+/node_modules
+/.pnp
+.pnp.js
+
+# next
+/.next/
+/out/
+next-env.d.ts
+
+# env — never commit populated env or the real adapter
+.env
+.env.*
+!.env.example
+
+# TideCloak adapter (download per-environment; placeholder is committed for build)
+/public/adapter.local.json
+
+# local db
+*.db
+*.db-journal
+/prisma/dev.db*
+
+# misc
+*.tsbuildinfo
+.DS_Store
+*.log

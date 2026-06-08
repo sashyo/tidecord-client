@@ -1,0 +1,140 @@
+import "server-only";
+
+/**
+ * Minimal Discord REST client (bot token), used server-side by the API routes.
+ *
+ * Raw fetch against the v10 API — deliberately NOT discord.js, so the heavy
+ * node-only library never ends up in the Next bundle. The bot process uses
+ * discord.js for the gateway; the web tier just needs REST for posting and
+ * reading ciphertext.
+ *
+ * Posting goes through a per-channel webhook so the displayed author is the
+ * real sender's name/avatar (native Discord still shows an `APP` badge).
+ */
+
+const API = "https://discord.com/api/v10";
+const WEBHOOK_NAME = "Tidecord";
+
+function botToken(): string {
+  const t = process.env.DISCORD_BOT_TOKEN;
+  if (!t) throw new Error("DISCORD_BOT_TOKEN not set");
+  return t;
+}
+
+async function discord(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bot ${botToken()}`,
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  return res;
+}
+
+interface Webhook {
+  id: string;
+  token?: string;
+  name?: string;
+}
+
+// Cache the per-channel webhook so we don't re-list on every post.
+const webhookCache = new Map<string, { id: string; token: string }>();
+
+async function getOrCreateWebhook(channelId: string): Promise<{ id: string; token: string }> {
+  const cached = webhookCache.get(channelId);
+  if (cached) return cached;
+
+  const listRes = await discord(`/channels/${channelId}/webhooks`);
+  if (listRes.ok) {
+    const hooks: Webhook[] = await listRes.json();
+    const existing = hooks.find((h) => h.name === WEBHOOK_NAME && h.token);
+    if (existing?.token) {
+      const v = { id: existing.id, token: existing.token };
+      webhookCache.set(channelId, v);
+      return v;
+    }
+  }
+
+  const createRes = await discord(`/channels/${channelId}/webhooks`, {
+    method: "POST",
+    body: JSON.stringify({ name: WEBHOOK_NAME }),
+  });
+  if (!createRes.ok) {
+    throw new Error(`create webhook ${createRes.status}: ${await createRes.text().catch(() => "")}`);
+  }
+  const hook: Webhook = await createRes.json();
+  if (!hook.token) throw new Error("created webhook has no token");
+  const v = { id: hook.id, token: hook.token };
+  webhookCache.set(channelId, v);
+  return v;
+}
+
+export interface PostedMessage {
+  id: string;
+  author: string;
+  content: string;
+  timestamp: string;
+  avatar?: string | null;
+}
+
+/** Post ciphertext into a channel via the channel webhook. We do NOT override
+ *  the webhook username/avatar, so messages post under the webhook's own name
+ *  (the bot/app name) rather than the sender's Tide name. */
+export async function postCiphertext(
+  channelId: string,
+  ciphertext: string,
+): Promise<PostedMessage> {
+  const { id, token } = await getOrCreateWebhook(channelId);
+  const res = await fetch(`${API}/webhooks/${id}/${token}?wait=true`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      content: ciphertext,
+      allowed_mentions: { parse: [] }, // ciphertext can't ping; suppress anyway
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`webhook execute ${res.status}: ${await res.text().catch(() => "")}`);
+  }
+  const m = await res.json();
+  return {
+    id: m.id,
+    author: m.author?.username ?? "Tidecord",
+    content: m.content,
+    timestamp: m.timestamp,
+    avatar: null,
+  };
+}
+
+interface RawMessage {
+  id: string;
+  content: string;
+  timestamp: string;
+  author?: { username?: string; avatar?: string | null };
+}
+
+/** Fetch recent messages from a channel (newest first from Discord; we reverse
+ *  to chronological). Only returns rows whose content looks like our ciphertext. */
+export async function fetchMessages(channelId: string, limit = 50): Promise<PostedMessage[]> {
+  const res = await discord(`/channels/${channelId}/messages?limit=${Math.min(limit, 100)}`);
+  if (!res.ok) {
+    throw new Error(`fetch messages ${res.status}: ${await res.text().catch(() => "")}`);
+  }
+  const rows: RawMessage[] = await res.json();
+  return rows
+    .filter((m) => CIPHERTEXT_RE.test(m.content))
+    .map((m) => ({
+      id: m.id,
+      author: m.author?.username ?? "unknown",
+      content: m.content,
+      timestamp: m.timestamp,
+      avatar: m.author?.avatar ?? null,
+    }))
+    .reverse();
+}
+
+/** Tidecord payload sniff: optional "N|" epoch-version prefix + base64(iv‖ct).
+ *  Distinguishes our messages from ordinary chatter. */
+export const CIPHERTEXT_RE = /^(?:\d+\|)?[A-Za-z0-9+/]{16,}={0,2}$/;

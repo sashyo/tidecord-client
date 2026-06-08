@@ -1,0 +1,55 @@
+# Tidecord — web + bot + postgres on one host.
+# Set NEXT_PUBLIC_DISCORD_CLIENT_ID, NEXT_PUBLIC_APP_URL, DISCORD_BOT_TOKEN,
+# INTERNAL_RELAY_SECRET, POSTGRES_PASSWORD in .env first. Remember to switch
+# prisma/schema.prisma provider to "postgresql" before building (see DEPLOY.md).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tidecord
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: tidecord
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tidecord"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_DISCORD_CLIENT_ID: ${NEXT_PUBLIC_DISCORD_CLIENT_ID}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tidecord:${POSTGRES_PASSWORD:-changeme}@postgres:5432/tidecord
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bot:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_DISCORD_CLIENT_ID: ${NEXT_PUBLIC_DISCORD_CLIENT_ID}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+    restart: unless-stopped
+    command: npm run bot
+    env_file: .env
+    environment:
+      # Reach the web service over the compose network.
+      APP_INTERNAL_URL: http://web:3000
+      DATABASE_URL: postgres://tidecord:${POSTGRES_PASSWORD:-changeme}@postgres:5432/tidecord
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
