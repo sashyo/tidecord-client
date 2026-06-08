@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api";
 
 /**
  * useChannelKey — owns the AES-GCM epoch key for one Discord channel.
@@ -34,7 +35,7 @@ async function fetchPubkeys(
   token: string,
   subs: string[],
 ): Promise<Record<string, string | null>> {
-  const res = await fetch(`/api/directory?subs=${encodeURIComponent(subs.join(","))}`, {
+  const res = await apiFetch(`/api/directory?subs=${encodeURIComponent(subs.join(","))}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error(`directory ${res.status}`);
@@ -65,7 +66,7 @@ async function publishWraps(
   version: number,
   wraps: Array<WrappedEpoch & { tideSub: string }>,
 ) {
-  const res = await fetch(`/api/channels/${channelId}/epoch`, {
+  const res = await apiFetch(`/api/channels/${channelId}/epoch`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({
@@ -100,7 +101,7 @@ export function useChannelKey(channelId: string | null) {
     setReady(false);
     setError(null);
     try {
-      const res = await fetch(`/api/channels/${channelId}/epoch`, {
+      const res = await apiFetch(`/api/channels/${channelId}/epoch`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error(`epoch GET ${res.status}`);
@@ -151,7 +152,7 @@ export function useChannelKey(channelId: string | null) {
       const dir = await fetchPubkeys(token, [tideSub]);
       if (!dir[tideSub]) throw new Error("that user hasn't published a key");
       const w = await wrapEpochForRecipient(epochKey, dir[tideSub]!);
-      const res = await fetch(`/api/channels/${channelId}/grant`, {
+      const res = await apiFetch(`/api/channels/${channelId}/grant`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -189,7 +190,7 @@ export function useChannelKey(channelId: string | null) {
       const cached = epochCache.current.get(v);
       if (cached) return cached;
       if (!channelId || !token) return null;
-      const res = await fetch(`/api/channels/${channelId}/epoch?version=${v}`, {
+      const res = await apiFetch(`/api/channels/${channelId}/epoch?version=${v}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return null;

@@ -24,7 +24,7 @@ async function isMember(channelId: string, tideSub: string): Promise<boolean> {
 }
 
 export async function POST(req: Request, { params }: Ctx) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { channelId } = await params;
 
@@ -45,7 +45,7 @@ export async function POST(req: Request, { params }: Ctx) {
 }
 
 export async function GET(req: Request, { params }: Ctx) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { channelId } = await params;
 

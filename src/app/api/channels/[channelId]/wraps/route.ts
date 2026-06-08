@@ -15,7 +15,7 @@ type Ctx = { params: Promise<{ channelId: string }> };
  * still needs the current epoch wrapped for them (the reconcile step).
  */
 export async function GET(req: Request, { params }: Ctx) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { channelId } = await params;
 

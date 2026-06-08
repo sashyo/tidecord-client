@@ -17,7 +17,7 @@ export const runtime = "nodejs";
  */
 
 export async function GET(req: Request) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const row = await db.identity.findUnique({ where: { tideSub: claims.sub } });
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { publicKey, encryptedPrivateKey } = await req.json().catch(() => ({}));
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   await db.identity.update({

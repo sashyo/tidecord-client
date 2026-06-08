@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api";
 
 /**
  * useMyKeys — owns the caller's ECDH keypair lifecycle. Ported from zerolayer
@@ -53,7 +54,7 @@ export function useMyKeys() {
 
     (async () => {
       try {
-        const res = await fetch("/api/users/me/keys", {
+        const res = await apiFetch("/api/users/me/keys", {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error(`keys GET ${res.status}`);
@@ -73,7 +74,7 @@ export function useMyKeys() {
         const cipher =
           typeof encrypted[0] === "string" ? encrypted[0] : bytesToB64(encrypted[0]);
 
-        const post = await fetch("/api/users/me/keys", {
+        const post = await apiFetch("/api/users/me/keys", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

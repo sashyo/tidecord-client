@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api";
 
 /**
  * Lists where the bot lives — every guild + text channel it can see — so the
@@ -23,7 +24,7 @@ export function ChannelPicker() {
     if (!token) return;
     (async () => {
       try {
-        const res = await fetch("/api/channels", { headers: { Authorization: `Bearer ${token}` } });
+        const res = await apiFetch("/api/channels", { headers: { Authorization: `Bearer ${token}` } });
         if (!res.ok) throw new Error(`channels ${res.status}`);
         setGuilds((await res.json()).guilds ?? []);
       } catch (e) {

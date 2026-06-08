@@ -9,7 +9,7 @@ export const runtime = "nodejs";
  * client can show a picker of channels to open. Requires a valid Tide doken.
  */
 export async function GET(req: Request) {
-  const claims = await verifyDoken(req.headers.get("authorization"));
+  const claims = await verifyDoken(req);
   if (!claims?.sub) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   try {
     const guilds = await listBotChannels();
