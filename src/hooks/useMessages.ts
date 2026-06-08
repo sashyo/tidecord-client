@@ -82,28 +82,36 @@ export function useMessages(
   const decrypt = useCallback(
     async (m: RawMessage): Promise<ChatMessage> => {
       const { version: v, ct } = parseWire(m.content);
-      // Pick the epoch for this message's version (current key, or fetch older).
-      const ek = v === null || v === version ? epochKey : await getEpoch(v);
-      if (!ek) {
-        return { id: m.id, author: m.author, body: LOCKED, timestamp: m.timestamp, decrypted: false };
-      }
-      try {
-        const pt = await decryptMessage(ek, ct);
-        let author = m.author;
-        let body = pt;
+
+      // Versions to try: the tagged one first, then every version from current
+      // down to 1 (covers untagged legacy messages and any mismatch). AES-GCM
+      // auth-tag failure throws, so a wrong key just falls through to the next.
+      const versions: number[] = [];
+      if (v != null) versions.push(v);
+      for (let i = version; i >= 1; i--) if (!versions.includes(i)) versions.push(i);
+
+      for (const ver of versions) {
+        const ek = ver === version ? epochKey : await getEpoch(ver);
+        if (!ek) continue;
         try {
-          const o = JSON.parse(pt);
-          if (o && typeof o === "object" && typeof o.t === "string") {
-            author = o.a || m.author;
-            body = o.t;
+          const pt = await decryptMessage(ek, ct);
+          let author = m.author;
+          let body = pt;
+          try {
+            const o = JSON.parse(pt);
+            if (o && typeof o === "object" && typeof o.t === "string") {
+              author = o.a || m.author;
+              body = o.t;
+            }
+          } catch {
+            /* legacy plain-text message */
           }
+          return { id: m.id, author, body, timestamp: m.timestamp, decrypted: true };
         } catch {
-          /* legacy plain-text message */
+          /* wrong epoch for this message — try the next version */
         }
-        return { id: m.id, author, body, timestamp: m.timestamp, decrypted: true };
-      } catch {
-        return { id: m.id, author: m.author, body: LOCKED, timestamp: m.timestamp, decrypted: false };
       }
+      return { id: m.id, author: m.author, body: LOCKED, timestamp: m.timestamp, decrypted: false };
     },
     [epochKey, version, getEpoch],
   );
