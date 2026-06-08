@@ -112,22 +112,32 @@ interface RawMessage {
   id: string;
   content: string;
   timestamp: string;
+  webhook_id?: string;
   author?: { username?: string; avatar?: string | null };
 }
 
-/** Fetch recent messages from a channel (newest first from Discord; we reverse
- *  to chronological). Only returns rows whose content looks like our ciphertext. */
+/** The id of this channel's Tidecord webhook (cached). Used to trust only our
+ *  own webhook's messages and ignore anything a user posts directly. */
+export async function channelWebhookId(channelId: string): Promise<string> {
+  return (await getOrCreateWebhook(channelId)).id;
+}
+
+/** Fetch recent messages from a channel (newest first; we reverse to
+ *  chronological). Returns ONLY messages posted by the Tidecord webhook — a
+ *  message a person typed/pasted into the channel directly (even if it looks
+ *  like ciphertext) is ignored, which blocks injection/replay/noise. */
 export async function fetchMessages(channelId: string, limit = 50): Promise<PostedMessage[]> {
+  const webhookId = await channelWebhookId(channelId);
   const res = await discord(`/channels/${channelId}/messages?limit=${Math.min(limit, 100)}`);
   if (!res.ok) {
     throw new Error(`fetch messages ${res.status}: ${await res.text().catch(() => "")}`);
   }
   const rows: RawMessage[] = await res.json();
   return rows
-    .filter((m) => CIPHERTEXT_RE.test(m.content))
+    .filter((m) => m.webhook_id === webhookId && CIPHERTEXT_RE.test(m.content))
     .map((m) => ({
       id: m.id,
-      author: m.author?.username ?? "unknown",
+      author: m.author?.username ?? "Tidecord",
       content: m.content,
       timestamp: m.timestamp,
       avatar: m.author?.avatar ?? null,
