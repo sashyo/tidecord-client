@@ -142,17 +142,31 @@ export function useChannelKey(channelId: string | null) {
     [channelId, token],
   );
 
-  /** Wrap the current epoch for newly-added members (no rotation). */
-  const addMembers = useCallback(
-    async (newSubs: string[]) => {
-      if (!channelId || !token || !epochKey) throw new Error("no current epoch");
-      const wraps = await wrapForMembers(epochKey, token, newSubs);
-      await publishWraps(token, channelId, version, wraps);
+  /** Explicitly grant a requester access: wrap the CURRENT epoch for them and
+   *  post it to /grant (which also makes them a member + clears their request).
+   *  This is the manual action that replaces auto-enrolment. */
+  const grantAccess = useCallback(
+    async (tideSub: string) => {
+      if (!channelId || !token || !epochKey) throw new Error("no current epoch to grant");
+      const dir = await fetchPubkeys(token, [tideSub]);
+      if (!dir[tideSub]) throw new Error("that user hasn't published a key");
+      const w = await wrapEpochForRecipient(epochKey, dir[tideSub]!);
+      const res = await fetch(`/api/channels/${channelId}/grant`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          tideSub,
+          ephemeralPub: w.ephemeralPubB64,
+          iv: w.ivB64,
+          wrappedKey: w.wrappedKeyB64,
+        }),
+      });
+      if (!res.ok) throw new Error(`grant ${res.status}: ${await res.text().catch(() => "")}`);
     },
-    [channelId, token, epochKey, version],
+    [channelId, token, epochKey],
   );
 
-  /** Member left — bump version, fresh epoch, re-wrap for the remaining set. */
+  /** Rotate the key — bump version, fresh epoch, re-wrap for the given members. */
   const rotate = useCallback(
     async (remainingSubs: string[]) => {
       if (!channelId || !token) throw new Error("not ready");
@@ -167,23 +181,6 @@ export function useChannelKey(channelId: string | null) {
     },
     [channelId, token, version],
   );
-
-  /** Wrap the current epoch for any enrolled member who doesn't have a wrap yet
-   *  at the current version. Run by any member that holds the epoch — this is
-   *  how members enrolled after epoch creation eventually get their key. */
-  const reconcile = useCallback(async () => {
-    if (!channelId || !token || !epochKey) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    const [mRes, wRes] = await Promise.all([
-      fetch(`/api/channels/${channelId}/members`, { headers }),
-      fetch(`/api/channels/${channelId}/wraps?version=${version}`, { headers }),
-    ]);
-    if (!mRes.ok || !wRes.ok) return;
-    const { members }: { members: string[] } = await mRes.json();
-    const { wrapped }: { wrapped: string[] } = await wRes.json();
-    const missing = members.filter((m) => !wrapped.includes(m));
-    if (missing.length) await addMembers(missing);
-  }, [channelId, token, epochKey, version, addMembers]);
 
   /** Get the epoch key for a specific version (for decrypting older messages),
    *  fetching + unwrapping its wrap on demand and caching it. */
@@ -215,8 +212,7 @@ export function useChannelKey(channelId: string | null) {
     getEpoch,
     reload: load,
     createEpoch,
-    addMembers,
+    grantAccess,
     rotate,
-    reconcile,
   };
 }

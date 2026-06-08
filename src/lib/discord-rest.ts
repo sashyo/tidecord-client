@@ -135,6 +135,32 @@ export async function fetchMessages(channelId: string, limit = 50): Promise<Post
     .reverse();
 }
 
+export interface GuildChannels {
+  guildId: string;
+  guildName: string;
+  channels: { id: string; name: string }[];
+}
+
+/** List the text channels of every guild the bot is in — for the channel picker. */
+export async function listBotChannels(): Promise<GuildChannels[]> {
+  const gres = await discord("/users/@me/guilds");
+  if (!gres.ok) throw new Error(`list guilds ${gres.status}`);
+  const guilds: Array<{ id: string; name: string }> = await gres.json();
+
+  const out: GuildChannels[] = [];
+  for (const g of guilds.slice(0, 50)) {
+    const cres = await discord(`/guilds/${g.id}/channels`);
+    if (!cres.ok) continue;
+    const chans: Array<{ id: string; name: string; type: number }> = await cres.json();
+    out.push({
+      guildId: g.id,
+      guildName: g.name,
+      channels: chans.filter((c) => c.type === 0).map((c) => ({ id: c.id, name: c.name })),
+    });
+  }
+  return out;
+}
+
 /** Tidecord payload sniff: optional "N|" epoch-version prefix + base64(iv‖ct).
  *  Distinguishes our messages from ordinary chatter. */
 export const CIPHERTEXT_RE = /^(?:\d+\|)?[A-Za-z0-9+/]{16,}={0,2}$/;

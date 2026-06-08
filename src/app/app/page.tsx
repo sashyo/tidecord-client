@@ -13,6 +13,7 @@ import { useTideCloak } from "@tidecloak/nextjs";
 import { bootDiscord } from "@/lib/discord";
 import { KeysProvider } from "@/components/providers/KeysProvider";
 import { ChannelView } from "@/components/chat/ChannelView";
+import { ChannelPicker } from "@/components/chat/ChannelPicker";
 
 export const RETURN_URL_KEY = "tc:returnUrl";
 
@@ -68,16 +69,7 @@ export default function AppPage() {
   }
 
   if (!channelId) {
-    return (
-      <main className="gate">
-        <div className="gate-card">
-          <h1>Tidecord</h1>
-          <p className="sub">
-            No channel selected — append <code>?channel=&lt;id&gt;</code> to the URL.
-          </p>
-        </div>
-      </main>
-    );
+    return <ChannelPicker />;
   }
 
   return (

@@ -72,6 +72,22 @@ model ChannelMember {
   @@map("channel_member")
 }
 
+// ─── Access requests ──────────────────────────────────────────────────────────
+// A user who opened a secure channel and explicitly asked to join, but has NOT
+// been granted the key yet. An existing member must explicitly grant access
+// (which wraps the epoch for them and adds them to channel_member). This is what
+// prevents a random person who joins the Discord channel from auto-getting keys.
+model AccessRequest {
+  channelId String
+  tideSub   String
+  username  String?
+  createdAt DateTime @default(now())
+
+  @@id([channelId, tideSub])
+  @@index([channelId])
+  @@map("access_request")
+}
+
 // ─── Channel meta ─────────────────────────────────────────────────────────────
 // Current epoch version per secure channel. Bumped on member-leave; old messages
 // keep their own version so history stays decryptable.

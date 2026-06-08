@@ -72,11 +72,31 @@ export async function POST(req: Request, { params }: Ctx) {
     }
   }
 
+  // Gate: this endpoint is for (a) creating the epoch for a brand-new channel,
+  // or (b) an existing member rotating it. A non-member can't re-key an existing
+  // channel (and couldn't produce a valid wrap without the key anyway). New
+  // members are added only via the explicit /grant flow.
+  const meta = await db.channelMeta.findUnique({ where: { channelId } });
+  if (meta) {
+    const member = await db.channelMember.findUnique({
+      where: { channelId_tideSub: { channelId, tideSub: claims.sub } },
+    });
+    if (!member) {
+      return NextResponse.json({ error: "only members can re-key this channel" }, { status: 403 });
+    }
+  }
+
   await db.$transaction([
     db.channelMeta.upsert({
       where: { channelId },
       create: { channelId, currentVersion: version },
       update: { currentVersion: version },
+    }),
+    // The caller is a member (founder on create, or existing member on rotate).
+    db.channelMember.upsert({
+      where: { channelId_tideSub: { channelId, tideSub: claims.sub } },
+      create: { channelId, tideSub: claims.sub },
+      update: {},
     }),
     ...wraps.map((w) =>
       db.epochWrap.upsert({
