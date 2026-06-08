@@ -1,17 +1,26 @@
 "use client";
 
-import { IAMService } from "@tidecloak/js";
+import { IAMService as ImportedIAM } from "@tidecloak/js";
 
 /**
- * Authenticated fetch. Drop-in for fetch on our own API: TideCloak's
- * `secureFetch` reads the `Authorization: Bearer` header and, when DPoP is
- * enabled (NEXT_PUBLIC_DPOP=true + the client's useDPoP config), swaps it for a
- * DPoP authorization + proof. With DPoP off it behaves exactly like a bearer
- * fetch, so this is safe to use everywhere.
+ * Authenticated fetch. Uses TideCloak's `secureFetch` (adds Bearer, or DPoP +
+ * proof when DPoP is enabled). We must use the IAMService instance the provider
+ * actually initialized — the bare import isn't initialized and throws
+ * "call initIAM() first". The provider registers the live instance here.
  */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let liveIAM: any = null;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function registerIAM(svc: any) {
+  if (svc) liveIAM = svc;
+}
+
 export function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  const svc = liveIAM ?? ImportedIAM;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sf = (IAMService as any)?.secureFetch;
-  if (typeof sf === "function") return sf.call(IAMService, url, init);
+  const sf = (svc as any)?.secureFetch;
+  if (typeof sf === "function") return sf.call(svc, url, init);
   return fetch(url, init);
 }
