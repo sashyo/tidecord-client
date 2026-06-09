@@ -80,7 +80,13 @@ function publicUrl(req: Request): URL {
   const xfHost = req.headers.get("x-forwarded-host");
   const xfProto = req.headers.get("x-forwarded-proto");
   if (xfHost) u.host = xfHost;
-  if (xfProto) u.protocol = `${xfProto}:`;
+  if (xfProto) {
+    u.protocol = `${xfProto}:`;
+    // Behind a TLS-terminating proxy (e.g. Azure Container Apps ingress) the
+    // public URL is on the default port; the internal container port (:3000)
+    // must not leak into the htu, or the client's DPoP proof won't match.
+    u.port = "";
+  }
   u.search = "";
   u.hash = "";
   return u;

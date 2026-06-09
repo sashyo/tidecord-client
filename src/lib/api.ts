@@ -21,6 +21,13 @@ export function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   const svc = liveIAM ?? ImportedIAM;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sf = (svc as any)?.secureFetch;
-  if (typeof sf === "function") return sf.call(svc, url, init);
-  return fetch(url, init);
+  // secureFetch (>=0.13.32) does `new URL(url)` with no base to compute the DPoP
+  // htu, which throws on relative paths. Resolve to an absolute URL against the
+  // current origin — this also matches the htu the server verifies.
+  const absUrl =
+    /^https?:\/\//i.test(url) || typeof window === "undefined"
+      ? url
+      : new URL(url, window.location.origin).toString();
+  if (typeof sf === "function") return sf.call(svc, absUrl, init);
+  return fetch(absUrl, init);
 }
