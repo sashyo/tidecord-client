@@ -1,17 +1,17 @@
 "use client";
 
 /**
- * OIDC / DPoP callback handler.
+ * OIDC / DPoP callback landing page.
  *
- * TideCloak (and the DPoP verification popup) redirect the browser to the
- * client's configured `redirectUri` — `/auth/redirect` — with `?code=…&state=…`.
- * The SDK's `useAuthCallback` reads those params, completes the token exchange
- * (and DPoP proof), then we send the user on.
+ * TideCloak redirects the browser to `/auth/redirect?code=…&state=…`. The
+ * TideCloakProvider (@tidecloak/nextjs 0.14.x) completes the token exchange
+ * (and DPoP proof) on mount; this page waits for it to finish, then sends the
+ * user back to where they were (the channel stashed before login).
  *
  * Without this route the popup lands on Next's 404 and you get
  * "Popup DPoP verification failed to load". (canon: redirect-handler, AP-REDIR-01)
  */
-import { useAuthCallback } from "@tidecloak/nextjs";
+import { useTideCloak } from "@tidecloak/nextjs";
 import { useEffect, useState } from "react";
 
 function center(children: React.ReactNode) {
@@ -25,7 +25,7 @@ function center(children: React.ReactNode) {
 const RETURN_URL_KEY = "tc:returnUrl";
 
 /** Prefer the URL we stashed before login (the channel) so we return there. */
-function pickDestination(sdkReturnUrl?: string | null): string {
+function pickDestination(): string {
   try {
     const stashed = sessionStorage.getItem(RETURN_URL_KEY);
     if (stashed) {
@@ -33,34 +33,28 @@ function pickDestination(sdkReturnUrl?: string | null): string {
       return stashed;
     }
   } catch {}
-  return sdkReturnUrl || "/";
+  return "/";
 }
 
 function RedirectHandler() {
-  const { isProcessing, isSuccess, error } = useAuthCallback({
-    onSuccess: (returnUrl) => {
-      window.location.assign(pickDestination(returnUrl));
-    },
-    onError: () => {
-      window.location.assign("/");
-    },
-    onMissingVerifierRedirectTo: "/",
-  });
+  const { authenticated, isInitializing } = useTideCloak();
 
   useEffect(() => {
-    // Direct hit with no OIDC params (e.g. manual navigation) — bounce home.
+    if (isInitializing) return;
     const params = new URLSearchParams(window.location.search);
+    // Direct hit with no OIDC params (e.g. manual navigation) — bounce home.
     if (!params.has("code") && !params.has("error")) {
       window.location.assign("/");
+      return;
     }
-  }, []);
+    window.location.assign(authenticated ? pickDestination() : "/");
+  }, [authenticated, isInitializing]);
 
-  if (error) return center(`Authentication failed: ${error.message}`);
-  return center(isProcessing ? "Completing login…" : isSuccess ? "Redirecting…" : "Loading…");
+  return center(isInitializing ? "Completing login…" : "Redirecting…");
 }
 
 export default function AuthRedirectPage() {
-  // Defer to client so useAuthCallback never runs during SSR (no window).
+  // Defer to client so the TideCloak hook never runs during SSR (no window).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted) return center("Loading…");

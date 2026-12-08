@@ -25,3 +25,4 @@ next-env.d.ts
 *.tsbuildinfo
 .DS_Store
 *.log
+.tidecloak-local.env

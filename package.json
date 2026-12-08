@@ -22,25 +22,22 @@
   "dependencies": {
     "@discord/embedded-app-sdk": "^1.9.0",
     "@prisma/client": "^6.2.1",
-    "@tidecloak/js": "0.13.32",
-    "@tidecloak/nextjs": "0.13.27",
-    "@tideorg/js": "0.13.27",
-    "discord.js": "^14.16.3",
-    "heimdall-tide": "0.13.27",
+    "@tidecloak/js": "^0.14.46",
+    "@tidecloak/nextjs": "^0.14.46",
+    "@tideorg/js": "^0.14.46",
+    "discord.js": "^14.28.1",
+    "heimdall-tide": "^0.14.46",
     "jose": "^5.9.6",
-    "next": "16.2.4",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^22.10.1",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "prisma": "^6.2.1",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.2"
-  },
-  "overrides": {
-    "@tidecloak/js": "0.13.32"
   }
 }

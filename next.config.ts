@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * Tidecord Activity — Next.js config.
@@ -14,11 +16,38 @@ import type { NextConfig } from "next";
  *
  * This nesting is exactly what the Phase 0 spike exists to validate.
  */
+/**
+ * Origins of the TideCloak server that may frame this app (its login / silent-SSO
+ * pages). Taken from TIDECLOAK_URL and from public/adapter.json, so a local
+ * TideCloak (e.g. http://localhost:8180) works without editing this file.
+ */
+function tideCloakOrigins(): string[] {
+  const origins = new Set<string>();
+  const add = (u?: string) => {
+    if (!u) return;
+    try {
+      origins.add(new URL(u).origin);
+    } catch {
+      /* not a URL — ignore */
+    }
+  };
+  add(process.env.TIDECLOAK_URL);
+  try {
+    add(JSON.parse(readFileSync(join(process.cwd(), "public", "adapter.json"), "utf8"))["auth-server-url"]);
+  } catch {
+    /* no adapter yet */
+  }
+  return [...origins];
+}
+
 const CSP = [
   "default-src 'self'",
   // Discord proxies Activity traffic; allow its hosts + the SWE/ORK network.
   "frame-src 'self' *",
-  "frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com",
+  [
+    "frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com",
+    ...tideCloakOrigins(),
+  ].join(" "),
   "connect-src 'self' *",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' *",
   "style-src 'self' 'unsafe-inline'",
