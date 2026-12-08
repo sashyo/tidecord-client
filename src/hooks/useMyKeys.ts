@@ -32,7 +32,7 @@ const PRIVATE_KEY_TTL_MS = 5 * 60 * 1000;
 
 export function useMyKeys() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { token, IAMService, authenticated, isInitializing } = useTideCloak() as any;
+  const { token, IAMService, doEncrypt, doDecrypt, authenticated, isInitializing } = useTideCloak() as any;
   const [state, setState] = useState<State>({
     publicKeyB64: null,
     ready: false,
@@ -48,7 +48,7 @@ export function useMyKeys() {
   useEffect(() => {
     if (isInitializing || !authenticated || !token) return;
     // IAMService can be undefined for a tick after `authenticated` flips true.
-    if (!IAMService) return;
+    if (!IAMService || !doEncrypt) return;
     if (bootstrapping.current) return;
     bootstrapping.current = true;
 
@@ -68,9 +68,10 @@ export function useMyKeys() {
 
         // First-login bootstrap: generate, self-encrypt, store.
         const { publicKeyB64, privateKeyPkcs8 } = await generateUserKeyPair();
-        const encrypted = await IAMService.doEncrypt([
+        const encrypted = await doEncrypt([
           { data: privateKeyPkcs8, tags: ["x"] },
         ]);
+        if (!encrypted) throw new Error("Encryption unavailable (TideCloak still initialising)");
         const cipher =
           typeof encrypted[0] === "string" ? encrypted[0] : bytesToB64(encrypted[0]);
 
@@ -99,7 +100,7 @@ export function useMyKeys() {
         });
       }
     })();
-  }, [authenticated, token, isInitializing, IAMService]);
+  }, [authenticated, token, isInitializing, IAMService, doEncrypt]);
 
   /** Lazily unwrap (self-decrypt) the private key, caching the CryptoKey. */
   const getPrivateKey = useCallback(async (): Promise<CryptoKey> => {
@@ -109,14 +110,15 @@ export function useMyKeys() {
     }
     if (inflightRef.current) return inflightRef.current;
     if (!cipherRef.current) throw new Error("Private key not bootstrapped yet");
-    if (!IAMService) throw new Error("IAMService not available");
+    if (!doDecrypt) throw new Error("Decryption not available");
 
     const promise = (async () => {
       // We encrypted bytes, so doEncrypt produced Uint8Array ciphertext that we
       // base64'd for transport. Reverse that before doDecrypt (passing the b64
       // string would trip the SDK's string-input path).
       const cipherBytes = b64ToBytes(cipherRef.current!);
-      const result = await IAMService.doDecrypt([{ encrypted: cipherBytes, tags: ["x"] }]);
+      const result = await doDecrypt([{ encrypted: cipherBytes, tags: ["x"] }]);
+      if (!result) throw new Error("Decryption unavailable (TideCloak still initialising)");
       const raw = result[0];
       const pkcs8 =
         raw instanceof Uint8Array
@@ -140,7 +142,7 @@ export function useMyKeys() {
     } finally {
       inflightRef.current = null;
     }
-  }, [IAMService]);
+  }, [doDecrypt]);
 
   // One-shot eviction of the cached private key after the TTL.
   useEffect(() => {

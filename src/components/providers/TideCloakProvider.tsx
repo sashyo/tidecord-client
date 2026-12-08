@@ -12,10 +12,12 @@ import { registerIAM } from "@/lib/api";
  * attaches a proof to every API call (via secureFetch). Set NEXT_PUBLIC_DPOP=false
  * to disable.
  */
+// @tidecloak/js 0.14.x reads DPoP from `dpopConfig` in the adapter JSON (it
+// ignores a top-level `useDPoP`), so this must be `dpopConfig`.
 const useDPoP =
   process.env.NEXT_PUBLIC_DPOP === "false"
     ? {}
-    : { useDPoP: { mode: "strict", alg: "ES256" } };
+    : { dpopConfig: { mode: "strict", alg: "ES256" } };
 
 /** Publishes the initialized IAMService so apiFetch/secureFetch can use it.
  *  Registers during render (before child effects fire) to avoid a race. */

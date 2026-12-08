@@ -21,16 +21,24 @@ function botToken(): string {
   return t;
 }
 
-async function discord(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bot ${botToken()}`,
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-  });
-  return res;
+/**
+ * Discord REST call. Honours 429 rate limits: waits for `Retry-After` (seconds)
+ * and retries a few times, instead of failing the whole request.
+ */
+async function discord(path: string, init?: RequestInit, attempts = 4): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await fetch(`${API}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bot ${botToken()}`,
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (res.status !== 429 || i >= attempts - 1) return res;
+    const retryAfter = Number(res.headers.get("retry-after") ?? "1");
+    await new Promise((r) => setTimeout(r, Math.min(Math.max(retryAfter, 0.5), 10) * 1000));
+  }
 }
 
 interface Webhook {
@@ -151,8 +159,15 @@ export interface GuildChannels {
   channels: { id: string; name: string }[];
 }
 
-/** List the text channels of every guild the bot is in — for the channel picker. */
+const CHANNEL_CACHE_MS = 60_000;
+let channelCache: { at: number; data: GuildChannels[] } | null = null;
+
+/** List the text channels of every guild the bot is in — for the channel picker.
+ *  Cached for a minute: each call fans out one Discord request per guild, which
+ *  otherwise trips Discord's rate limit on every page load. */
 export async function listBotChannels(): Promise<GuildChannels[]> {
+  if (channelCache && Date.now() - channelCache.at < CHANNEL_CACHE_MS) return channelCache.data;
+
   const gres = await discord("/users/@me/guilds");
   if (!gres.ok) throw new Error(`list guilds ${gres.status}`);
   const guilds: Array<{ id: string; name: string }> = await gres.json();
@@ -168,6 +183,7 @@ export async function listBotChannels(): Promise<GuildChannels[]> {
       channels: chans.filter((c) => c.type === 0).map((c) => ({ id: c.id, name: c.name })),
     });
   }
+  channelCache = { at: Date.now(), data: out };
   return out;
 }
 

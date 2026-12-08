@@ -229,47 +229,45 @@ class TideCloakAdmin {
     if (status === 200 || status === 204) ok("IGA enabled");
     else throw new Error(`toggle-iga → ${status}: ${JSON.stringify(data)}`);
   }
+  // IGA change requests (current TideCloak build): list PENDING under
+  // /iga/change-requests, approve each. /approve auto-commits at quorum for
+  // firstAdmin/simple realms. The old /tide-admin/change-set/* endpoints are gone.
   async approveAndCommit(realm: string, type: string) {
     await this.refreshToken();
-    const { status, data } = await this.json(
-      "GET",
-      `/admin/realms/${realm}/tide-admin/change-set/${type}/requests`,
-    );
+    const base = `/admin/realms/${realm}/iga/change-requests`;
+    const { status, data } = await this.json("GET", `${base}?status=PENDING`);
     if (status !== 200) {
-      warn(`Could not fetch ${type} change requests (${status})`);
+      warn(`Could not list pending change requests (${status})`);
       return;
     }
-    const requests = data as Array<{ draftRecordId: string; changeSetType: string; actionType: string }>;
-    if (!Array.isArray(requests) || requests.length === 0) {
+    const want = type.replace(/s$/, "").toUpperCase(); // clients→CLIENT, roles→ROLE, users→USER
+    const all = Array.isArray(data) ? (data as Array<{ id: string; entityType?: string }>) : [];
+    const requests = all.filter((r) => String(r.entityType ?? "").toUpperCase().includes(want));
+    if (requests.length === 0) {
       skip(`No pending ${type} change requests`);
       return;
     }
     info(`Approving ${requests.length} ${type} change request(s)…`);
     for (const req of requests) {
-      const payload = {
-        changeSetId: req.draftRecordId,
-        changeSetType: req.changeSetType,
-        actionType: req.actionType,
-      };
       await this.refreshToken();
-      await fetch(`${this.baseUrl}/admin/realms/${realm}/tide-admin/change-set/sign`, {
-        method: "POST",
-        headers: this.headers,
-        body: JSON.stringify(payload),
-      });
-      await this.refreshToken();
-      await fetch(`${this.baseUrl}/admin/realms/${realm}/tide-admin/change-set/commit`, {
-        method: "POST",
-        headers: this.headers,
-        body: JSON.stringify(payload),
-      });
+      const res = await this.json("POST", `${base}/${req.id}/approve`, {});
+      if (res.status !== 200 && res.status !== 204) {
+        throw new Error(`approve ${type} ${req.id} → ${res.status}: ${JSON.stringify(res.data)}`);
+      }
+      const mode = (res.data as { mode?: string } | undefined)?.mode;
+      if (mode === "needs-approval") {
+        throw new Error(`${type} change ${req.id} needs enclave-signed quorum approval; the setup script only handles single-admin approval.`);
+      }
     }
     ok(`${type} change requests approved`);
   }
   async createRole(realm: string, name: string, description: string) {
     await this.refreshToken();
     const { status } = await this.json("POST", `/admin/realms/${realm}/roles`, { name, description });
+    // 201 = created. 202 = IGA queued it as a change request; it is committed
+    // by approveAndCommit(realm, "roles") later in the bootstrap.
     if (status === 201) ok(`Role '${name}' created`);
+    else if (status === 202) ok(`Role '${name}' queued for IGA approval`);
     else if (status === 409) skip(`Role '${name}' already exists`);
     else throw new Error(`createRole '${name}' → ${status}`);
   }
@@ -299,8 +297,11 @@ class TideCloakAdmin {
       username,
       email,
       enabled: true,
+      // Required before generateInviteLink will issue the Tide account-link URL.
+      attributes: { tideInvitable: ["true"] },
     });
     if (status === 201) ok(`User '${username}' created`);
+    else if (status === 202) ok(`User '${username}' queued for IGA approval`);
     else if (status === 409) skip(`User '${username}' already exists`);
     else throw new Error(`createUser → ${status}`);
   }
@@ -551,6 +552,8 @@ async function main() {
     info("Creating E2EE voucher-gate roles (tag 'x')…");
     await admin.createRole(realm, "_tide_x.selfencrypt", "Voucher gate: encrypt for tag x");
     await admin.createRole(realm, "_tide_x.selfdecrypt", "Voucher gate: decrypt for tag x");
+    // Commit the queued roles first: the composite step needs them to exist.
+    await admin.approveAndCommit(realm, "roles");
     const composite = await admin.getRoleByName(realm, `default-roles-${realm}`);
     if (composite) {
       const enc = await admin.getRoleByName(realm, "_tide_x.selfencrypt");
@@ -560,7 +563,6 @@ async function main() {
     } else {
       warn(`default-roles-${realm} not found — add voucher roles to default composite manually`);
     }
-    await admin.approveAndCommit(realm, "roles");
 
     info("Creating realm admin user…");
     await admin.createUser(realm, "admin", adminEmail);
@@ -573,7 +575,9 @@ async function main() {
     if (!rmUUID) throw new Error("realm-management client not found");
     const tideRealmAdmin = await admin.getClientRole(realm, rmUUID, "tide-realm-admin");
     if (!tideRealmAdmin) throw new Error("tide-realm-admin role not found");
-    await admin.assignClientRole(realm, userId, rmUUID, tideRealmAdmin);
+    // The admin must be linked to the Tide IdP before tide-realm-admin can be
+    // assigned (server: "target user is not linked to the Tide identity provider"),
+    // so the role is assigned AFTER the link step below.
 
     step(4, "Link your Tide account (interactive)");
     const invite = await admin.generateInviteLink(realm, userId);
@@ -599,7 +603,17 @@ async function main() {
     }
 
     step(5, "Finalizing");
+    await admin.assignClientRole(realm, userId, rmUUID, tideRealmAdmin);
     await admin.approveAndCommit(realm, "users");
+    // DPoP is on by default: the app sends DPoP-bound tokens (TideCloakProvider),
+    // so the client must issue them. Enabled here so new realms need no extra step.
+    await admin.enableDpop(realm, clientId);
+    try {
+      await admin.approveAndCommit(realm, "clients");
+    } catch (e) {
+      warn(`DPoP change is waiting for approval: ${(e as Error).message}`);
+      warn("Approve the pending client change in the admin console, then re-run with --export-only.");
+    }
     await admin.updateCustomAdminUIDomain(realm, appUrl);
     await admin.exportAdapterJson(realm, clientId, ADAPTER_OUT);
     ok("Realm fully configured");
