@@ -145,16 +145,63 @@ npm run adapter -- --url http://localhost:8180 --realm <your-realm>
 
 ## 6. Discord application
 
-At https://discord.com/developers/applications:
+The bot is what the app uses to read and post messages in Discord. You need one
+Discord application, one bot user, and a test server you control.
 
-1. **New Application.** Copy the **Application ID** into `NEXT_PUBLIC_DISCORD_CLIENT_ID`.
-2. **Bot.** Reset the token and copy it into `DISCORD_BOT_TOKEN`. Enable the
-   **Message Content** intent.
-3. **OAuth2 → URL Generator.** Scopes `bot` and `applications.commands`. Bot
-   permissions: View Channels, Send Messages, Manage Webhooks, Read Message History.
-   Open the generated URL and add the bot to your test server.
-4. Enable the **Activity** feature if you want to test inside Discord (see the
-   Activity section below).
+### 6a. Create the application
+
+1. Go to https://discord.com/developers/applications and click **New Application**.
+   Give it a name (for example `Tidecord`).
+2. On the **General Information** page, copy the **Application ID**. Put it in
+   `.env` as `NEXT_PUBLIC_DISCORD_CLIENT_ID`.
+
+### 6b. Create the bot and its token
+
+1. In the left menu, open **Bot**. Discord creates a bot user with the application.
+2. Under **Token**, click **Reset Token**, confirm, and copy the token once
+   (Discord shows it only once). Put it in `.env` as `DISCORD_BOT_TOKEN`.
+   If you lose it, reset again. The old token stops working.
+3. Still on **Bot**, scroll to **Privileged Gateway Intents** and turn on
+   **Message Content Intent**. Without it the bot receives webhook messages with
+   empty content, so the relay has nothing to forward. Save the changes.
+4. Optional: turn off **Public Bot** so only you can add the bot to other servers.
+
+Keep the token secret. It can read and post as the bot in every server it's in.
+
+### 6c. Invite the bot to your test server
+
+1. Open **OAuth2 → URL Generator**.
+2. Under **Scopes**, tick `bot` and `applications.commands`.
+3. Under **Bot Permissions**, tick:
+   - View Channels
+   - Send Messages
+   - Read Message History
+   - Manage Webhooks (the app creates a `Tidecord` webhook in each channel it uses)
+4. Copy the generated URL at the bottom of the page, open it in your browser,
+   choose your test server, and authorise.
+
+The bot must be in the server and able to see the channel. Discord only lists
+text channels the bot can view, and the picker in the app shows only those.
+
+### 6d. Find a channel ID
+
+1. In Discord, open **User Settings → Advanced** and turn on **Developer Mode**.
+2. Right-click the text channel you want and choose **Copy Channel ID**.
+3. Open http://localhost:3000/app?channel=<that-id> to use it.
+
+### 6e. Check the bot is working
+
+With the app's `.env` filled in, start the bot:
+
+```bash
+npm run bot
+```
+
+It should print `[bot] online as <name>#<tag> → relaying to …`. If it prints
+`DISCORD_BOT_TOKEN` errors or exits immediately, check the token in `.env`.
+
+Activities (running the app inside Discord) need one more step. See the Discord
+Activity section below.
 
 ## 7. Run
 
